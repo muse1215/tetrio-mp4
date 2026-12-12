@@ -39,8 +39,8 @@ select,input[type=text],input[type=number]{background:#171b24;color:#e8eaf0;bord
 <label>ラウンド（空欄=全て、例 1,3,5-7）<input type="text" id="opt-rounds" placeholder="全ラウンド"></label>
 <label>ラウンド間（秒）<input type="number" id="opt-gap" min="0" max="10" step="0.5" value="1"></label>
 <label>モード設定<select id="opt-mode"><option value="auto">自動判定</option><option value="league">TETRA LEAGUE</option><option value="room">ROOM MATCHING</option><option value="quickplay">QUICK PLAY2</option><option value="40l">40 LINES</option><option value="blitz">BLITZ</option><option value="default">DEFAULT</option></select></label>
-<label>表示<select id="opt-player"><option value="both">両プレイヤー</option><option value="1">1Pのみ中央</option><option value="2">2Pのみ中央</option></select></label>
-<label>右側プレイヤー<select id="opt-right"><option value="2">2P</option><option value="1">1P</option></select></label>
+<label>表示プレイヤー<select id="opt-player"><option value="both">両プレイヤー</option><option value="1">左プレイヤーのみ中央</option><option value="2">右プレイヤーのみ中央</option></select></label>
+<label>右側に置くプレイヤー<select id="opt-right"><option value="2">右のプレイヤー（入れ替えなし）</option><option value="1">左のプレイヤー（左右入れ替え）</option></select></label>
 <label>盤面の揺れ<select id="opt-shake"><option value="on">あり</option><option value="off">なし</option></select></label>
 <label>stats・結果画面<select id="opt-stats"><option value="on">あり</option><option value="off">なし</option></select></label>
 <label>カウントダウン<select id="opt-countdown"><option value="on">あり</option><option value="off">なし</option></select></label>
@@ -50,6 +50,7 @@ select,input[type=text],input[type=number]{background:#171b24;color:#e8eaf0;bord
 </div>
 <p style="color:#9aa3b2;font-size:14px">スキン・効果音は同梱の通常素材です（カスタム指定はダウンロード版のみ）。BGM曲ファイルは同梱されていないため、見つからない場合はBGMなしで生成されます。透過はWebMで出力されます。</p>
 </fieldset>
+<div id="players" class="note" style="display:none"></div>
 <button id="go" disabled>変換する</button>
 <div id="status"></div>
 <div class="note">
@@ -63,9 +64,34 @@ const API_BASE = window.TETRIO_MP4_API || "https://kei1215--tetrio-mp4-convert-f
 const LS_KEY = "tetrio-mp4-server-job";
 const drop = document.getElementById('drop'), input = document.getElementById('file'),
       go = document.getElementById('go'), statusEl = document.getElementById('status');
-let chosen = null, polling = false;
+let chosen = null, polling = false, playerNames = null;
 function setStatus(t){ statusEl.textContent = t; }
-function choose(f){ chosen = f; go.disabled = !f; if(f) setStatus(f.name + '（' + (f.size/1048576).toFixed(1) + ' MB）'); }
+const playersEl = document.getElementById('players');
+function refreshPlayerLabels(){
+  const selP = document.getElementById('opt-player'), selR = document.getElementById('opt-right');
+  if (!playerNames) { playersEl.style.display = 'none'; return; }
+  const [n1, n2] = playerNames;
+  const swapped = selR.value === '1';
+  const left = swapped ? n2 : n1, right = swapped ? n1 : n2;
+  playersEl.style.display = '';
+  playersEl.textContent = '左: ' + left + '　／　右: ' + right;
+  selP.options[1].textContent = n1 + ' のみ中央';
+  selP.options[2].textContent = n2 + ' のみ中央';
+  selR.options[0].textContent = n2 + '（入れ替えなし）';
+  selR.options[1].textContent = n1 + '（左右入れ替え）';
+}
+document.getElementById('opt-right').addEventListener('change', refreshPlayerLabels);
+async function parsePlayerNames(f){
+  playerNames = null; refreshPlayerLabels();
+  try {
+    const d = JSON.parse(await f.text());
+    let names = (d.users || []).map(u => u && u.username).filter(Boolean);
+    if (names.length < 2 && d.replay && Array.isArray(d.replay.rounds) && d.replay.rounds[0])
+      names = d.replay.rounds[0].map(u => u && u.username).filter(Boolean);
+    if (names.length >= 2) { playerNames = [names[0], names[1]]; refreshPlayerLabels(); }
+  } catch(e){}
+}
+function choose(f){ chosen = f; go.disabled = !f; if(f){ setStatus(f.name + '（' + (f.size/1048576).toFixed(1) + ' MB）'); parsePlayerNames(f); } }
 drop.onclick = () => input.click();
 input.onchange = () => choose(input.files[0]);
 addEventListener('dragover', e => { e.preventDefault(); drop.classList.add('over'); });

@@ -41,7 +41,7 @@ MAX_CONCURRENT = int(os.environ.get("MAX_CONCURRENT", "2"))
 RATE_LIMIT_PER_HOUR = int(os.environ.get("RATE_LIMIT_PER_HOUR", "6"))
 JOB_TIMEOUT = 6 * 3600  # generous: long replays must finish
 OUTPUT_TTL = 3 * 24 * 3600  # keep result 3 days for page-reopen resume
-RELEASE = "https://github.com/muse1215/tetrio-mp4/releases/download/v1/tetrio-mp4-linux.sh"
+RELEASE = "https://github.com/muse1215/tetrio-mp4/releases/download/v2/tetrio-mp4-linux.sh"
 
 image = (
     modal.Image.debian_slim(python_version="3.12")
@@ -134,7 +134,7 @@ def convert_job(job_id: str, data: bytes, filename: str, options: dict | None = 
             out = Path(td) / f"replay.{ext}"
             proc = subprocess.Popen(
                 ["/root/.local/bin/tetrio-mp4", str(src), "-o", str(out),
-                 "--jobs", "8", *extra_args],
+                 "--jobs", "8", "--preset", "ultrafast", "--renderer", "skia", *extra_args],
                 stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True,
                 env={**os.environ, "HOME": "/root"},
             )
