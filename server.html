@@ -14,6 +14,11 @@ a{color:#ffb400}
 button{background:#ffb400;color:#111;border:0;border-radius:8px;padding:10px 22px;font-size:16px;cursor:pointer}
 button:disabled{opacity:.5;cursor:default}
 #status{white-space:pre-wrap;margin:16px 0}
+fieldset{border:1px solid #333a52;border-radius:12px;margin:20px 0;padding:16px}
+legend{padding:0 8px;color:#9aa3b2}
+.opts{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:12px}
+.opts label{display:flex;flex-direction:column;gap:4px;font-size:14px;color:#9aa3b2}
+select,input[type=text],input[type=number]{background:#171b24;color:#e8eaf0;border:1px solid #333a52;border-radius:6px;padding:7px}
 </style>
 </head>
 <body>
@@ -22,6 +27,29 @@ button:disabled{opacity:.5;cursor:default}
 <p>リプレイ（.ttr / .ttrm）を送ると、サーバー側で MP4 に変換してダウンロードできます。どの環境でも同じ速度です。変換には試合時間と同程度かかる場合があります。</p>
 <div id="drop">リプレイファイルをここへドラッグ＆ドロップ<br>またはクリックして選ぶ</div>
 <input type="file" id="file" accept=".ttrm,.ttr" hidden>
+
+<fieldset><legend>変換オプション（ダウンロード版と同じ設定）</legend>
+<div class="opts">
+<label>背景<select id="opt-background"><option value="on">あり</option><option value="off">なし（黒）</option><option value="transparent">透過（WebM）</option></select></label>
+<label>効果音<select id="opt-audio"><option value="stereo">stereo（1P左・2P右）</option><option value="mono">mono</option><option value="off">なし</option></select></label>
+<label>BGM<select id="opt-bgm"><option value="replay">リプレイの曲</option><option value="none">なし</option></select></label>
+<label>解像度<select id="opt-resolution"><option value="1080p">1920x1080</option><option value="720p">1280x720</option></select></label>
+<label>fps<select id="opt-fps"><option value="60">60</option><option value="30">30</option></select></label>
+<label>画質<select id="opt-bitrate"><option value="16">高画質 16Mbps</option><option value="10">10Mbps</option><option value="6">6Mbps</option></select></label>
+<label>ラウンド（空欄=全て、例 1,3,5-7）<input type="text" id="opt-rounds" placeholder="全ラウンド"></label>
+<label>ラウンド間（秒）<input type="number" id="opt-gap" min="0" max="10" step="0.5" value="1"></label>
+<label>モード設定<select id="opt-mode"><option value="auto">自動判定</option><option value="league">TETRA LEAGUE</option><option value="room">ROOM MATCHING</option><option value="quickplay">QUICK PLAY2</option><option value="40l">40 LINES</option><option value="blitz">BLITZ</option><option value="default">DEFAULT</option></select></label>
+<label>表示<select id="opt-player"><option value="both">両プレイヤー</option><option value="1">1Pのみ中央</option><option value="2">2Pのみ中央</option></select></label>
+<label>右側プレイヤー<select id="opt-right"><option value="2">2P</option><option value="1">1P</option></select></label>
+<label>盤面の揺れ<select id="opt-shake"><option value="on">あり</option><option value="off">なし</option></select></label>
+<label>stats・結果画面<select id="opt-stats"><option value="on">あり</option><option value="off">なし</option></select></label>
+<label>カウントダウン<select id="opt-countdown"><option value="on">あり</option><option value="off">なし</option></select></label>
+<label>開始演出<select id="opt-intro"><option value="on">あり</option><option value="off">なし</option></select></label>
+<label>点数演出<select id="opt-score"><option value="on">あり</option><option value="off">なし</option></select></label>
+<label>QP結果<select id="opt-qpresult"><option value="real">本物どおり</option><option value="full">全表示</option></select></label>
+</div>
+<p style="color:#9aa3b2;font-size:14px">スキン・効果音は同梱の通常素材です（カスタム指定はダウンロード版のみ）。BGM曲ファイルは同梱されていないため、見つからない場合はBGMなしで生成されます。透過はWebMで出力されます。</p>
+</fieldset>
 <button id="go" disabled>変換する</button>
 <div id="status"></div>
 <div class="note">
@@ -67,7 +95,7 @@ async function poll(jobId, name, autoDownload){
         span.textContent = base + '完成しました' + exp + ' ';
         const a = document.createElement('a');
         a.href = API_BASE + '/jobs/' + jobId + '/download';
-        a.textContent = 'MP4をダウンロード';
+        a.textContent = (s.ext === 'webm' ? 'WebM' : 'MP4') + 'をダウンロード';
         statusEl.append(span, a);
         if (autoDownload) location.href = a.href;
         break;
@@ -89,6 +117,10 @@ go.onclick = async () => {
   try {
     setStatus('アップロード中…');
     const fd = new FormData(); fd.append('file', chosen);
+    const optIds = ['background','audio','bgm','resolution','fps','bitrate','rounds','gap','mode','player','right','shake','stats','countdown','intro','score','qpresult'];
+    const saved = {};
+    for (const id of optIds) { const el = document.getElementById('opt-' + id); if (el && el.value !== '') { fd.append(id, el.value); saved[id] = el.value; } }
+    try { localStorage.setItem('tetrio-mp4-server-options', JSON.stringify(saved)); } catch(e){}
     const r = await fetch(API_BASE + '/jobs', { method: 'POST', body: fd });
     const j = await r.json();
     if (!r.ok) throw new Error(j.detail || r.status);
@@ -99,6 +131,9 @@ go.onclick = async () => {
   } finally { go.disabled = !chosen; }
 };
 
+// Restore saved options.
+try { const saved = JSON.parse(localStorage.getItem('tetrio-mp4-server-options') || '{}');
+  for (const [id, v] of Object.entries(saved)) { const el = document.getElementById('opt-' + id); if (el) el.value = v; } } catch(e){}
 // Resume previous job on reopen (same PC / browser).
 (function resume(){
   const prev = loadJob();
