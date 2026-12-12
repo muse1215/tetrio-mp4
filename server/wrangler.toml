@@ -1,0 +1,6 @@
+name = "tetrio-mp4-convert"
+main = "worker.js"
+compatibility_date = "2026-12-01"
+[vars]
+GH_REPO = "muse1215/tetrio-mp4"
+# secrets (wrangler secret put): GITHUB_TOKEN, TURNSTILE_SECRET
