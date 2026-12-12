@@ -23,6 +23,7 @@ Abuse / cost controls:
 """
 import json
 import os
+import re
 import subprocess
 import tempfile
 import time
@@ -31,7 +32,7 @@ from collections import defaultdict, deque
 from pathlib import Path
 
 import modal
-from fastapi import FastAPI, File, HTTPException, Request, UploadFile
+from fastapi import FastAPI, File, Form, HTTPException, Request, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse
 
@@ -61,18 +62,79 @@ volume = modal.Volume.from_name("tetrio-mp4-outputs", create_if_missing=True)
 OUT_DIR = Path("/outputs")
 
 
-@app.function(cpu=8.0, memory=8192, timeout=JOB_TIMEOUT + 300,
+
+OPTION_CHOICES = {
+    "background": {"on", "off", "transparent"},
+    "audio": {"stereo", "mono", "off"},
+    "resolution": {"1080p", "720p"},
+    "fps": {"30", "60"},
+    "bitrate": {"16", "10", "6"},
+    "shake": {"on", "off"}, "stats": {"on", "off"},
+    "countdown": {"on", "off"}, "intro": {"on", "off"}, "score": {"on", "off"},
+    "bgm": {"replay", "none"},
+    "mode": {"auto", "league", "room", "quickplay", "40l", "blitz", "default"},
+    "player": {"both", "1", "2"}, "right": {"1", "2"},
+    "qpresult": {"real", "full"},
+}
+
+def validate_options(raw: dict) -> dict:
+    opts = {}
+    for key, choices in OPTION_CHOICES.items():
+        val = str(raw.get(key) or "").strip()
+        if val:
+            if val not in choices:
+                raise HTTPException(400, f"invalid {key}: {val}")
+            opts[key] = val
+    rounds = str(raw.get("rounds") or "").strip()
+    if rounds:
+        if not re.fullmatch(r"[0-9]+([,-][0-9]+)*", rounds.replace(" ", "")):
+            raise HTTPException(400, "invalid rounds (e.g. 1,3,5-7)")
+        opts["rounds"] = rounds.replace(" ", "")
+    gap = str(raw.get("gap") or "").strip()
+    if gap:
+        try:
+            g = float(gap)
+        except ValueError:
+            raise HTTPException(400, "invalid gap")
+        if not 0 <= g <= 10:
+            raise HTTPException(400, "gap must be 0-10 seconds")
+        opts["gap"] = str(g)
+    return opts
+
+def build_args(opts: dict):
+    args, ext = [], "mp4"
+    if opts.get("background") == "transparent":
+        args.append("--transparent"); ext = "webm"
+    elif opts.get("background"):
+        args += ["--background", opts["background"]]
+    if opts.get("audio"): args += ["--audio", opts["audio"]]
+    if opts.get("resolution") == "720p": args.append("--720p")
+    if opts.get("fps"): args += ["--fps", opts["fps"]]
+    if opts.get("bitrate"): args += ["--bitrate", opts["bitrate"]]
+    for k in ("shake", "stats", "countdown", "intro", "score"):
+        if opts.get(k): args += [f"--{k}", opts[k]]
+    if opts.get("rounds"): args += ["--rounds", opts["rounds"]]
+    if opts.get("gap"): args += ["--gap", opts["gap"]]
+    if opts.get("bgm"): args += ["--bgm", opts["bgm"]]
+    if opts.get("mode") and opts["mode"] != "auto": args += ["--mode", opts["mode"]]
+    if opts.get("player") and opts["player"] != "both": args += ["--player", opts["player"]]
+    if opts.get("right"): args += ["--right", opts["right"]]
+    if opts.get("qpresult"): args += ["--qpresult", opts["qpresult"]]
+    return args, ext
+
+@app.function(cpu=16.0, memory=16384, timeout=JOB_TIMEOUT + 300,
               max_containers=MAX_CONCURRENT, volumes={str(OUT_DIR): volume})
-def convert_job(job_id: str, data: bytes, filename: str):
+def convert_job(job_id: str, data: bytes, filename: str, options: dict | None = None):
     jobs[job_id] = {"status": "running", "started": time.time()}
     try:
         with tempfile.TemporaryDirectory() as td:
             src = Path(td) / "replay.ttrm"
             src.write_bytes(data)
-            out = Path(td) / "replay.mp4"
+            extra_args, ext = build_args(options or {})
+            out = Path(td) / f"replay.{ext}"
             proc = subprocess.Popen(
                 ["/root/.local/bin/tetrio-mp4", str(src), "-o", str(out),
-                 "--jobs", "8"],
+                 "--jobs", "12", *extra_args],
                 stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True,
                 env={**os.environ, "HOME": "/root"},
             )
@@ -94,10 +156,10 @@ def convert_job(job_id: str, data: bytes, filename: str):
                 jobs[job_id] = {"status": "error", "error": tail,
                                 "finished": time.time()}
                 return
-            dest = OUT_DIR / f"{job_id}.mp4"
+            dest = OUT_DIR / f"{job_id}.{ext}"
             dest.write_bytes(out.read_bytes())
             volume.commit()
-            jobs[job_id] = {"status": "done", "size": dest.stat().st_size,
+            jobs[job_id] = {"status": "done", "size": dest.stat().st_size, "ext": ext,
                             "finished": time.time(),
                             "expires": time.time() + OUTPUT_TTL}
     except subprocess.TimeoutExpired:
@@ -123,7 +185,16 @@ async def health():
 
 
 @web.post("/jobs")
-async def create_job(request: Request, file: UploadFile = File(...)):
+async def create_job(request: Request, file: UploadFile = File(...),
+                     background: str = Form(""), audio: str = Form(""),
+                     resolution: str = Form(""), fps: str = Form(""),
+                     bitrate: str = Form(""), shake: str = Form(""),
+                     stats: str = Form(""), countdown: str = Form(""),
+                     intro: str = Form(""), score: str = Form(""),
+                     rounds: str = Form(""), gap: str = Form(""),
+                     bgm: str = Form(""), mode: str = Form(""),
+                     player: str = Form(""), right: str = Form(""),
+                     qpresult: str = Form("")):
     ip = request.headers.get("x-forwarded-for", "").split(",")[0].strip() \
         or (request.client.host if request.client else "unknown")
     now = time.time()
@@ -144,11 +215,12 @@ async def create_job(request: Request, file: UploadFile = File(...)):
         json.loads(data[:200000].decode("utf-8", "ignore").rstrip("\x00") or "{}")
     except Exception:
         pass  # replay may not be plain JSON head; converter validates fully
+    options = validate_options(locals())
     job_id = uuid.uuid4().hex
-    jobs[job_id] = {"status": "queued", "created": now}
+    jobs[job_id] = {"status": "queued", "created": now, "options": options}
     hits.append(now)
     _ip_running[ip] = job_id
-    convert_job.spawn(job_id, data, file.filename or "replay.ttrm")
+    convert_job.spawn(job_id, data, file.filename or "replay.ttrm", options)
     return {"job_id": job_id, "status": "queued"}
 
 
@@ -166,14 +238,15 @@ async def job_download(job_id: str):
     if not info or info.get("status") != "done":
         raise HTTPException(404, "not ready")
     volume.reload()
-    path = OUT_DIR / f"{job_id}.mp4"
+    ext = info.get("ext") or "mp4"
+    path = OUT_DIR / f"{job_id}.{ext}"
     if not path.exists():
         raise HTTPException(410, "output expired")
 
     if info.get("expires") and time.time() > info["expires"]:
         raise HTTPException(410, "output expired")
     # Keep output until expiry so reopening the page can download again.
-    return FileResponse(path, media_type="video/mp4", filename="replay.mp4")
+    return FileResponse(path, media_type="video/webm" if ext == "webm" else "video/mp4", filename=f"replay.{ext}")
 
 
 @app.function(cpu=1.0, memory=1024, timeout=300, max_containers=2,
@@ -190,7 +263,7 @@ def cleanup_expired():
     """Delete outputs/status past expiry (daily)."""
     now = time.time()
     volume.reload()
-    for path in OUT_DIR.glob("*.mp4"):
+    for path in list(OUT_DIR.glob("*.mp4")) + list(OUT_DIR.glob("*.webm")):
         info = jobs.get(path.stem) or {}
         if info.get("expires", 0) < now:
             path.unlink(missing_ok=True)
