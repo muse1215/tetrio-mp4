@@ -9,13 +9,15 @@ API (CORS-open for GitHub Pages frontend server.html):
     GET  /health                 -> {"ok": true}
     POST /jobs  multipart file=<replay.ttrm> -> {"job_id": "..."}
     GET  /jobs/{job_id}          -> {"status": queued|running|done|error, ...}
-    GET  /jobs/{job_id}/download -> video/mp4 (once, then deleted)
+    GET  /jobs/{job_id}/download -> video/mp4 (repeatable until 3-day expiry)
 
 Abuse / cost controls:
     - upload cap 20 MB, .ttr/.ttrm only, basic JSON sanity check
     - at most MAX_CONCURRENT conversion containers (default 2)
     - per-IP: 1 running job, RATE_LIMIT jobs/hour (in-memory, best effort)
-    - job timeout 25 min, output deleted after download / after 1 hour
+    - generous 6-hour job timeout (async job, not tied to HTTP request;
+      closing the page does not stop conversion)
+    - status/output retained 3 days for resume after reopening the page
     - Modal workspace spend limit MUST be set by owner before publicizing
       (see README.md) so usage stops instead of billing past free credits.
 """
@@ -31,14 +33,13 @@ from pathlib import Path
 import modal
 from fastapi import FastAPI, File, HTTPException, Request, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import FileResponse, JSONResponse
-from starlette.background import BackgroundTask
+from fastapi.responses import FileResponse
 
 MAX_BYTES = 20 * 1024 * 1024
 MAX_CONCURRENT = int(os.environ.get("MAX_CONCURRENT", "2"))
 RATE_LIMIT_PER_HOUR = int(os.environ.get("RATE_LIMIT_PER_HOUR", "6"))
-JOB_TIMEOUT = 1500  # seconds of conversion
-OUTPUT_TTL = 3600  # seconds to keep finished MP4
+JOB_TIMEOUT = 6 * 3600  # generous: long replays must finish
+OUTPUT_TTL = 3 * 24 * 3600  # keep result 3 days for page-reopen resume
 RELEASE = "https://github.com/muse1215/tetrio-mp4/releases/download/v1/tetrio-mp4-linux.sh"
 
 image = (
@@ -69,14 +70,27 @@ def convert_job(job_id: str, data: bytes, filename: str):
             src = Path(td) / "replay.ttrm"
             src.write_bytes(data)
             out = Path(td) / "replay.mp4"
-            proc = subprocess.run(
+            proc = subprocess.Popen(
                 ["/root/.local/bin/tetrio-mp4", str(src), "-o", str(out),
                  "--jobs", "8"],
-                capture_output=True, text=True, timeout=JOB_TIMEOUT,
+                stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True,
                 env={**os.environ, "HOME": "/root"},
             )
+            tail_lines = []
+            last_update = 0.0
+            assert proc.stdout is not None
+            for line in proc.stdout:
+                tail_lines.append(line)
+                tail_lines = tail_lines[-50:]
+                # Gauge lines look like: 生成 [████] 42% 123/456 frames ...
+                if "%" in line and time.time() - last_update > 10:
+                    last_update = time.time()
+                    info = jobs.get(job_id) or {}
+                    info.update(status="running", progress=line.strip()[-120:])
+                    jobs[job_id] = info
+            proc.wait(timeout=JOB_TIMEOUT)
             if proc.returncode != 0 or not out.exists():
-                tail = (proc.stderr or proc.stdout or "")[-1500:]
+                tail = "".join(tail_lines)[-1500:]
                 jobs[job_id] = {"status": "error", "error": tail,
                                 "finished": time.time()}
                 return
@@ -156,16 +170,10 @@ async def job_download(job_id: str):
     if not path.exists():
         raise HTTPException(410, "output expired")
 
-    def cleanup():
-        try:
-            path.unlink()
-            volume.commit()
-        except Exception:
-            pass
-        jobs[job_id] = {"status": "downloaded", "finished": time.time()}
-
-    return FileResponse(path, media_type="video/mp4", filename="replay.mp4",
-                        background=BackgroundTask(cleanup))
+    if info.get("expires") and time.time() > info["expires"]:
+        raise HTTPException(410, "output expired")
+    # Keep output until expiry so reopening the page can download again.
+    return FileResponse(path, media_type="video/mp4", filename="replay.mp4")
 
 
 @app.function(cpu=1.0, memory=1024, timeout=300, max_containers=2,
@@ -173,3 +181,17 @@ async def job_download(job_id: str):
 @modal.asgi_app()
 def fastapi_app():
     return web
+
+
+@app.function(cpu=1.0, memory=512, timeout=600,
+              volumes={str(OUT_DIR): volume},
+              schedule=modal.Cron("0 3 * * *"))
+def cleanup_expired():
+    """Delete outputs/status past expiry (daily)."""
+    now = time.time()
+    volume.reload()
+    for path in OUT_DIR.glob("*.mp4"):
+        info = jobs.get(path.stem) or {}
+        if info.get("expires", 0) < now:
+            path.unlink(missing_ok=True)
+    volume.commit()

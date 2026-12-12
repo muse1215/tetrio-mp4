@@ -25,8 +25,10 @@ GPU は支払い方法登録が必要なため使わない（CPU のみ）。
 ## 仕様・制限（app.py）
 
 - `POST /jobs`（.ttrm/.ttr、最大20MB）→ `GET /jobs/{id}` で進捗 →
-  `GET /jobs/{id}/download` で MP4（ダウンロード後削除、未取得でも1時間で失効扱い）
+  `GET /jobs/{id}/download` で MP4（3日間保持・再ダウンロード可）
 - 変換は 8 vCPU / 8 GiB、並列 `--jobs 8`、同時最大2件（`MAX_CONCURRENT`）
+- タイムアウトは6時間（非同期ジョブでHTTP接続に依存しない。ページを閉じても継続）
+- ジョブIDをブラウザの localStorage に保存し、同じPCで開き直すと進捗・完成結果を再表示（進捗ゲージもサーバー側に保存）
 - 同一IP: 同時1件、1時間6件まで（`RATE_LIMIT_PER_HOUR`、ベストエフォート）
 - CORS は `https://muse1215.github.io` のみ許可
 - 変換バイナリは GitHub Release v1 の Linux 単体ファイルをイメージビルド時に導入
