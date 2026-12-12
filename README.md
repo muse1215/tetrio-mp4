@@ -13,6 +13,12 @@ https://muse1215.github.io/tetrio-mp4/
 - ファイルは [Releases](https://github.com/muse1215/tetrio-mp4/releases) から配布しています
 - 詳しい使い方は [使用書.md](使用書.md)
 
+## ブラウザで変換する（インストール不要）
+
+https://muse1215.github.io/tetrio-mp4/convert.html で、tetr.io を開かずに
+このサイトのページだけで変換できます。素材もこのサイトから読み込み、
+リプレイは外部に送られません（Chrome / Edge 向け、BGM・TR 取得なし）。
+
 ## GitHub Actions で変換する（任意・リポジトリ所有者用）
 
 Actions タブの `convert` ワークフローを手動実行（workflow_dispatch）すると、
