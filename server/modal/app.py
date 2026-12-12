@@ -122,7 +122,7 @@ def build_args(opts: dict):
     if opts.get("qpresult"): args += ["--qpresult", opts["qpresult"]]
     return args, ext
 
-@app.function(cpu=16.0, memory=16384, timeout=JOB_TIMEOUT + 300,
+@app.function(cpu=8.0, memory=8192, timeout=JOB_TIMEOUT + 300,
               max_containers=MAX_CONCURRENT, volumes={str(OUT_DIR): volume})
 def convert_job(job_id: str, data: bytes, filename: str, options: dict | None = None):
     jobs[job_id] = {"status": "running", "started": time.time()}
@@ -134,7 +134,7 @@ def convert_job(job_id: str, data: bytes, filename: str, options: dict | None = 
             out = Path(td) / f"replay.{ext}"
             proc = subprocess.Popen(
                 ["/root/.local/bin/tetrio-mp4", str(src), "-o", str(out),
-                 "--jobs", "12", *extra_args],
+                 "--jobs", "8", *extra_args],
                 stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True,
                 env={**os.environ, "HOME": "/root"},
             )
