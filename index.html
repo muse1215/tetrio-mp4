@@ -1,0 +1,58 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>tetrio-mp4 — TETR.IO リプレイを MP4 に変換</title>
+<style>
+body{font-family:system-ui,-apple-system,"Hiragino Sans","Noto Sans JP",sans-serif;margin:0;background:#0d0f14;color:#e8eaf0;line-height:1.7}
+main{max-width:820px;margin:0 auto;padding:40px 20px 80px}
+h1{font-size:2.2rem;margin-bottom:4px}
+.sub{color:#9aa3b2;margin-top:0}
+.dl{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:14px;margin:28px 0}
+.dl a{display:block;background:#171b24;border:1px solid #2a3040;border-radius:12px;padding:18px;color:#e8eaf0;text-decoration:none}
+.dl a:hover{border-color:#ffb400}
+.dl b{font-size:1.15rem}
+.dl span{display:block;color:#9aa3b2;font-size:.9rem;margin-top:4px}
+code{background:#171b24;padding:2px 7px;border-radius:6px}
+pre{background:#171b24;border:1px solid #2a3040;border-radius:10px;padding:14px;overflow-x:auto}
+a{color:#ffb400}
+.note{background:#171b24;border-left:4px solid #ffb400;border-radius:6px;padding:12px 16px}
+</style>
+</head>
+<body>
+<main>
+<h1>tetrio-mp4</h1>
+<p class="sub">TETR.IO のリプレイ（.ttr / .ttrm）を、TETR.IO 本体やブラウザを開かずに動画へ変換するコンソールプログラムです。ネット接続も不要です。</p>
+
+<h2>ダウンロード</h2>
+<p>OS ごとに1ファイルだけです。プログラム本体と導入／削除が一体化しています。通常スキン・通常効果音・ffmpeg も同梱されています。</p>
+<div class="dl">
+<a href="https://github.com/muse1215/tetrio-mp4/releases/latest/download/tetrio-mp4-mac.command"><b>Mac</b>（Apple Silicon）<span>tetrio-mp4-mac.command（約188MB）</span></a>
+<a href="https://github.com/muse1215/tetrio-mp4/releases/latest/download/tetrio-mp4-windows.cmd"><b>Windows</b>（64bit）<span>tetrio-mp4-windows.cmd（約188MB）</span></a>
+<a href="https://github.com/muse1215/tetrio-mp4/releases/latest/download/tetrio-mp4-linux.sh"><b>Linux</b>（64bit）<span>tetrio-mp4-linux.sh（約225MB）</span></a>
+</div>
+
+<h2>使い方</h2>
+<p>ファイルをそのまま実行（ダブルクリック可）するとメニューが出ます。<code>1</code> で導入、<code>2</code> で削除です。導入後はどのフォルダからでも使えます。</p>
+<pre>tetrio-mp4 replay.ttrm</pre>
+<p>同じフォルダに同じ名前の <code>.mp4</code> ができます。既定は全ラウンド・1920x1080・60fps・高画質、効果音あり（1P 左・2P 右）、背景ありです。インストールしなくても、ファイルにリプレイを渡せばそのまま生成できます。</p>
+<ul>
+<li>ラウンド指定: <code>--round 3</code> / <code>--rounds 1,3,5-7</code></li>
+<li>透過背景: <code>--transparent -o replay.webm</code>（または .mov）</li>
+<li>モード別設定: <code>tetrio-mp4 setting</code>（設定は JSON 1ファイルで共有可能）</li>
+<li>スキン／効果音: 同梱の通常生成が既定。<code>--skin</code> / <code>--sfx</code>（.tpse 対応）で差し替え可能</li>
+</ul>
+<p>詳しくは <a href="https://github.com/muse1215/tetrio-mp4/blob/main/%E4%BD%BF%E7%94%A8%E6%9B%B8.md">使用書</a> を見てください。</p>
+
+<h2>削除</h2>
+<p>ファイルを引数なしで実行して <code>2</code> を選ぶと、導入コピー・設定・キャッシュ・PATH の追加分をすべて削除します。生成した MP4 とファイル自体は消えません。</p>
+
+<div class="note">
+<p><b>注意</b>: Mac で「開発元を確認できない」と出る場合は右クリック →「開く」で一度許可してください。文字は英数字のみ対応です（日本語の名前は ? になります）。開始演出の TR・ランクは取得しません。</p>
+</div>
+
+<p><a href="https://github.com/muse1215/tetrio-mp4">GitHub リポジトリ</a> ／ <a href="https://github.com/muse1215/tetrio-mp4/releases">リリース一覧</a></p>
+</main>
+</body>
+</html>

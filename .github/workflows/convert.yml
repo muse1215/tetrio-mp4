@@ -1,0 +1,46 @@
+name: convert
+# Owner-only manual conversion: workflow_dispatch requires write access.
+# NOTE: on a public repo, Actions logs and artifacts are publicly visible.
+on:
+  workflow_dispatch:
+    inputs:
+      replay_url:
+        description: "Replay file URL (.ttr / .ttrm)"
+        required: true
+        type: string
+      options:
+        description: "Extra tetrio-mp4 options (e.g. --720p --rounds 1,3)"
+        required: false
+        type: string
+        default: ""
+jobs:
+  convert:
+    runs-on: ubuntu-latest
+    timeout-minutes: 350
+    steps:
+      - name: Download tetrio-mp4 (Linux single file)
+        run: |
+          curl -fL -o tetrio-mp4-linux.sh \
+            https://github.com/muse1215/tetrio-mp4/releases/latest/download/tetrio-mp4-linux.sh
+          chmod +x tetrio-mp4-linux.sh
+      - name: Download replay
+        env:
+          REPLAY_URL: ${{ inputs.replay_url }}
+        run: |
+          name="$(basename "${REPLAY_URL%%\?*}")"
+          case "$name" in *.ttr|*.ttrm) ;; *) name="replay.ttrm";; esac
+          curl -fL -o "$name" "$REPLAY_URL"
+          echo "REPLAY=$name" >> "$GITHUB_ENV"
+      - name: Convert
+        env:
+          OPTIONS: ${{ inputs.options }}
+        run: ./tetrio-mp4-linux.sh "$REPLAY" $OPTIONS
+      - name: Upload MP4
+        uses: actions/upload-artifact@v4
+        with:
+          name: tetrio-mp4-output
+          path: |
+            *.mp4
+            *.webm
+            *.mov
+          if-no-files-found: error
