@@ -76,10 +76,8 @@ async function poll(jobId, name, autoDownload){
       if (!s.status || s.detail) { setStatus('前回の変換が見つかりません（期限切れの可能性）'); clearJob(); break; }
       const elapsed = s.created ? Math.round(Date.now()/1000 - s.created) : 0;
       setStatus(base + (s.status === 'queued' ? '順番待ち中…' : '変換中…')
-        + (s.progress ? '
-' + s.progress : '')
-        + '
-経過 ' + Math.floor(elapsed/60) + '分' + (elapsed%60) + '秒（ページを閉じても続きます）');
+        + (s.progress ? '\n' + s.progress : '')
+        + '\n経過 ' + Math.floor(elapsed/60) + '分' + (elapsed%60) + '秒（ページを閉じても続きます）');
       await new Promise(r => setTimeout(r, 5000));
     }
   } finally { polling = false; }
