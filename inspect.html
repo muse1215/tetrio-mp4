@@ -1,0 +1,129 @@
+<!DOCTYPE html>
+<html lang="ja"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>downloadreplay 確認ツール | tetrio-mp4</title>
+<style>body{font-family:system-ui,sans-serif;max-width:820px;margin:2rem auto;padding:0 1rem;line-height:1.7}textarea{width:100%;height:320px;font-family:monospace;font-size:12px}button{padding:.5rem 1rem;font-size:1rem;cursor:pointer}code{background:#eee;padding:.1rem .3rem;border-radius:4px}</style></head>
+<body>
+<h1>downloadreplay 確認ツール</h1>
+<p>TETR.IO の <code>#downloadreplay_results</code>（リプレイのダウンロードボタン）を押した時に何が起きるか、自分で確認するためのツールです。クリック・通信（fetch / XHR）・ダウンロード生成（Blob / ファイル名・サイズ）をログに記録します。動作を止めたり書き換えたりはしません。</p>
+<h2>使い方</h2>
+<ol>
+<li>下のボタンでコードをコピーする</li>
+<li>tetr.io のページ（結果画面など、ダウンロードボタンがある画面）を開く</li>
+<li>DevTools のコンソールを開く（Mac: <code>Cmd+Option+J</code> / Windows: <code>Ctrl+Shift+J</code>）。貼り付け警告が出たら <code>allow pasting</code> と入力して Enter</li>
+<li>コピーしたコードを貼り付けて Enter。右下にログパネルが出ます</li>
+<li>ダウンロードボタンを押す。ログにクリック・通信・ファイル名/サイズが記録されます</li>
+<li>パネルの「ログをコピー」ボタン、またはコンソールで <code>__dlInspectCopy()</code> を実行してログをコピーする</li>
+</ol>
+<p><button id="copy">コードをコピー</button> <span id="msg"></span></p>
+<textarea id="snippet" readonly>/* tetrio-mp4 inspect: #downloadreplay_results click / network / download logger
+   Paste into DevTools console on tetr.io page, then press the download button.
+   Copy log: button in panel, or __dlInspectCopy() in console. */
+(() =&gt; {
+  if (window.__dlInspectInstalled) { console.log(&#x27;[dl-inspect] already installed&#x27;); return; }
+  window.__dlInspectInstalled = true;
+  const logs = window.__dlInspectLog = [];
+  const t0 = performance.now();
+  const panel = document.createElement(&#x27;div&#x27;);
+  panel.id = &#x27;__dl_inspect_panel&#x27;;
+  panel.style.cssText = &#x27;position:fixed;right:12px;bottom:12px;z-index:2147483647;width:min(560px,92vw);max-height:55vh;display:flex;flex-direction:column;background:#111;color:#eee;border:1px solid #555;border-radius:8px;font:12px/1.5 monospace;box-shadow:0 4px 24px rgba(0,0,0,.6)&#x27;;
+  panel.innerHTML = &#x27;&lt;div style=&quot;display:flex;gap:8px;align-items:center;padding:8px 10px;border-bottom:1px solid #444&quot;&gt;&lt;b style=&quot;flex:1&quot;&gt;downloadreplay inspect&lt;/b&gt;&lt;button id=&quot;__dl_copy&quot;&gt;ログをコピー&lt;/button&gt;&lt;button id=&quot;__dl_clear&quot;&gt;消去&lt;/button&gt;&lt;button id=&quot;__dl_close&quot;&gt;閉じる&lt;/button&gt;&lt;/div&gt;&lt;pre id=&quot;__dl_log&quot; style=&quot;margin:0;padding:8px 10px;overflow:auto;white-space:pre-wrap;word-break:break-all&quot;&gt;&lt;/pre&gt;&#x27;;
+  document.body.appendChild(panel);
+  const pre = panel.querySelector(&#x27;#__dl_log&#x27;);
+  function log(kind, msg) {
+    const line = `[+${((performance.now() - t0) / 1000).toFixed(3)}s] ${kind}: ${msg}`;
+    logs.push(line);
+    pre.textContent = logs.join(&#x27;\n&#x27;);
+    pre.scrollTop = pre.scrollHeight;
+    console.log(&#x27;[dl-inspect]&#x27;, line);
+  }
+  window.__dlInspectCopy = async () =&gt; {
+    const text = logs.join(&#x27;\n&#x27;);
+    try { await navigator.clipboard.writeText(text); log(&#x27;copy&#x27;, &#x27;clipboard OK (&#x27; + text.length + &#x27; chars)&#x27;); }
+    catch (e) { console.log(text); log(&#x27;copy&#x27;, &#x27;clipboard failed, printed to console: &#x27; + e.message); }
+    return text;
+  };
+  panel.querySelector(&#x27;#__dl_copy&#x27;).onclick = () =&gt; window.__dlInspectCopy();
+  panel.querySelector(&#x27;#__dl_clear&#x27;).onclick = () =&gt; { logs.length = 0; pre.textContent = &#x27;&#x27;; };
+  panel.querySelector(&#x27;#__dl_close&#x27;).onclick = () =&gt; { panel.remove(); };
+
+  const desc = el =&gt; {
+    if (!el || !el.tagName) return String(el);
+    let s = el.tagName.toLowerCase();
+    if (el.id) s += &#x27;#&#x27; + el.id;
+    if (el.className &amp;&amp; typeof el.className === &#x27;string&#x27;) s += &#x27;.&#x27; + el.className.trim().split(/\s+/).join(&#x27;.&#x27;);
+    const txt = (el.textContent || &#x27;&#x27;).trim().slice(0, 40);
+    if (txt) s += &#x27; &quot;&#x27; + txt + &#x27;&quot;&#x27;;
+    return s;
+  };
+
+  // click on target (capture, non-destructive: never preventDefault)
+  document.addEventListener(&#x27;click&#x27;, e =&gt; {
+    const hit = e.target.closest &amp;&amp; e.target.closest(&#x27;#downloadreplay_results&#x27;);
+    if (hit) log(&#x27;click&#x27;, &#x27;#downloadreplay_results pressed; target=&#x27; + desc(e.target) + &#x27; button=&#x27; + e.button);
+    const a = e.target.closest &amp;&amp; e.target.closest(&#x27;a&#x27;);
+    if (a) log(&#x27;anchor-click&#x27;, &#x27;href=&#x27; + a.href + &#x27; download=&#x27; + JSON.stringify(a.getAttribute(&#x27;download&#x27;)));
+  }, true);
+
+  // fetch
+  const origFetch = window.fetch;
+  window.fetch = async function (...args) {
+    const req = args[0];
+    const url = typeof req === &#x27;string&#x27; ? req : req.url;
+    const method = (args[1] &amp;&amp; args[1].method) || (req &amp;&amp; req.method) || &#x27;GET&#x27;;
+    log(&#x27;fetch&#x27;, method + &#x27; &#x27; + url);
+    try {
+      const res = await origFetch.apply(this, args);
+      log(&#x27;fetch-res&#x27;, res.status + &#x27; &#x27; + url + &#x27; type=&#x27; + (res.headers.get(&#x27;content-type&#x27;) || &#x27;&#x27;) + &#x27; len=&#x27; + (res.headers.get(&#x27;content-length&#x27;) || &#x27;?&#x27;));
+      return res;
+    } catch (err) { log(&#x27;fetch-err&#x27;, url + &#x27; &#x27; + err.message); throw err; }
+  };
+
+  // XHR
+  const XO = XMLHttpRequest.prototype.open, XS = XMLHttpRequest.prototype.send;
+  XMLHttpRequest.prototype.open = function (method, url, ...rest) { this.__dl = method + &#x27; &#x27; + url; return XO.call(this, method, url, ...rest); };
+  XMLHttpRequest.prototype.send = function (...args) {
+    log(&#x27;xhr&#x27;, this.__dl || &#x27;(unknown)&#x27;);
+    this.addEventListener(&#x27;loadend&#x27;, () =&gt; log(&#x27;xhr-res&#x27;, this.status + &#x27; &#x27; + (this.__dl || &#x27;&#x27;) + &#x27; responseType=&#x27; + this.responseType + &#x27; size=&#x27; + (this.response &amp;&amp; this.response.size !== undefined ? this.response.size : (typeof this.responseText === &#x27;string&#x27; ? this.responseText.length : &#x27;?&#x27;))));
+    return XS.apply(this, args);
+  };
+
+  // Blob / object URL (download creation)
+  const origCreate = URL.createObjectURL.bind(URL);
+  URL.createObjectURL = function (obj) {
+    const url = origCreate(obj);
+    log(&#x27;blob-url&#x27;, url + &#x27; type=&#x27; + (obj &amp;&amp; obj.type) + &#x27; size=&#x27; + (obj &amp;&amp; obj.size));
+    return url;
+  };
+  const origRevoke = URL.revokeObjectURL.bind(URL);
+  URL.revokeObjectURL = function (url) { log(&#x27;blob-revoke&#x27;, url); return origRevoke(url); };
+
+  // a[download] added to DOM
+  new MutationObserver(muts =&gt; {
+    for (const m of muts) for (const n of m.addedNodes) {
+      if (n.nodeType !== 1) continue;
+      const anchors = n.tagName === &#x27;A&#x27; ? [n] : [...n.querySelectorAll(&#x27;a&#x27;)];
+      for (const a of anchors) if (a.hasAttribute(&#x27;download&#x27;) || String(a.href).startsWith(&#x27;blob:&#x27;))
+        log(&#x27;anchor-added&#x27;, &#x27;href=&#x27; + a.href + &#x27; download=&#x27; + JSON.stringify(a.getAttribute(&#x27;download&#x27;)));
+    }
+  }).observe(document.documentElement, { childList: true, subtree: true });
+
+  // sendBeacon
+  if (navigator.sendBeacon) {
+    const origBeacon = navigator.sendBeacon.bind(navigator);
+    navigator.sendBeacon = (url, data) =&gt; { log(&#x27;beacon&#x27;, url + &#x27; size=&#x27; + (data &amp;&amp; data.size)); return origBeacon(url, data); };
+  }
+
+  const el = document.querySelector(&#x27;#downloadreplay_results&#x27;);
+  log(&#x27;ready&#x27;, &#x27;installed. #downloadreplay_results &#x27; + (el ? &#x27;found: &#x27; + desc(el) : &#x27;NOT found yet (will still log when pressed)&#x27;));
+  log(&#x27;ready&#x27;, &#x27;press the download button, then copy log with panel button or __dlInspectCopy()&#x27;);
+})();
+</textarea>
+<script>
+document.getElementById('copy').onclick = async () => {
+  const t = document.getElementById('snippet');
+  try { await navigator.clipboard.writeText(t.value); document.getElementById('msg').textContent = 'コピーしました'; }
+  catch (e) { t.select(); document.execCommand('copy'); document.getElementById('msg').textContent = 'コピーしました'; }
+};
+</script>
+<p><a href="./">tetrio-mp4 トップへ戻る</a></p>
+</body></html>
