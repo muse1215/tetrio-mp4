@@ -19,9 +19,12 @@ legend{padding:0 8px;color:#9aa3b2}
 .opts{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:12px}
 .opts label{display:flex;flex-direction:column;gap:4px;font-size:14px;color:#9aa3b2}
 select,input[type=text],input[type=number]{background:#171b24;color:#e8eaf0;border:1px solid #333a52;border-radius:6px;padding:7px}
+.limitbar{background:#ffb400;color:#111;padding:10px 16px;font-size:14px;line-height:1.6;text-align:center}
+.limitbar b{white-space:nowrap}
 </style>
 </head>
 <body>
+<div class="limitbar"><b>共通制限</b>：ファイル最大20MB（.ttr / .ttrm）／同時変換 最大2件／1人あたり実行中1件まで・1時間に6件まで／完成MP4は3日間保持</div>
 <main>
 <h1>サーバーで変換（PC性能に依存しません）</h1>
 <p>リプレイ（.ttr / .ttrm）を送ると、サーバー側で MP4 に変換してダウンロードできます。どの環境でも同じ速度です。変換には試合時間と同程度かかる場合があります。</p>
